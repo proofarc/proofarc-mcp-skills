@@ -41,6 +41,7 @@ Then ask Claude *"connect me"*: it connects for you, without ever showing the pa
 | `project-setup` | Makes sure the project, application, environment and target exist (and a login credential, if needed). Reuses what's there; creates only what's missing. |
 | `crawl-to-tests` | Interactive: reads a finished crawl (or a run link like `…/scans/149`), suggests tests the site supports, and walks you through building them one choice at a time. |
 | `api-test` | Finds the API spec, reads only the operations needed, and writes one validated scenario per behaviour, with logins by tag. |
+| `mobile-start` | Answers "is mobile ready, what do we need, what can it do, MCP or the web app?", checks this instance's device-farm account, apps and uploaded builds, then hands off to `mobile-test`. |
 | `mobile-test` | Registers the app on the device farm, takes element ids from the uploaded build, writes the test, and runs it on a real device. |
 | `performance-test` | Turns a passing API scenario into a load test with response-time and error-rate limits, dry-runs it, runs it, and reports p95 and errors. |
 | `run-test` | Runs the tests and proves each assertion can fail. |
@@ -50,6 +51,7 @@ Then ask Claude *"connect me"*: it connects for you, without ever showing the pa
 ```mermaid
 flowchart LR
   U([I want to create a test]) --> CT[create-test<br/>what kind? what to prove?]
+  U3([start mobile testing?]) --> MS[mobile-start<br/>ready? need? MCP or web?] --> MT
   U2([test my website]) --> C2T[crawl-to-tests<br/>app · env · crawl · suggest · build · prove]
   CT -- Web UI --> C2T
   CT -- API --> PS2[project-setup<br/>REST] --> AT[api-test] --> RT[run-test<br/>run · prove · report]

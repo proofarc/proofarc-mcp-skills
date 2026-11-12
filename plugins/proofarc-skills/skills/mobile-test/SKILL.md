@@ -1,31 +1,43 @@
 ---
 name: mobile-test
-description: Set up and write ProofArc mobile (Appium) tests — register the app on the device farm, find element ids from the uploaded APK/IPA, write one validated test per behaviour, and run it on a real device with the right app login. Use when the test is about a mobile app, an APK/IPA, or "on the phone".
+description: Set up and write ProofArc mobile (Appium) tests — register the app on the device farm, find element ids from the uploaded APK/IPA, write one validated test per behaviour, and run it on a real device with the right app login. Use when the test is about a mobile app, an APK/IPA, or "on the phone". A question only about whether or how mobile testing works is `mobile-start`.
 ---
 
 # Mobile test: app → elements → test → device run
 
 Two different logins, easy to mix up:
-- **The device-farm account** (BrowserStack user + access key) lives on the app record's `cloud_config`.
+- **The device-farm account** (BrowserStack username + access key) is set once per installation by an admin, under
+  **Admin → Device farm** (`set_device_farm_account`). Never on the app record: a `userName`, `accessKey` or
+  `credentialTag` in `cloud_config` is refused.
 - **The app login**, what the test types into the app, is a login in the environment, referenced by tag.
 
 Never put either into a test.
 
 ## 1. The app
 
+- `list_device_farm_accounts` (admin only): the farm needs an account with `keySet: true`, or every run is refused
+  with `DEVICE_FARM_ACCOUNT_MISSING` before a device is booked. Not set: ask an admin to set it; never ask for the key
+  in chat for anything but `set_device_farm_account`. A 403 means the user isn't an admin: carry on and say an admin
+  checks it.
 - `list_mobile_apps` first. Reuse the app if it's there.
 - New app:
   ```
-  create_mobile_app(project, name, platform="ANDROID" | "IOS",
+  create_mobile_app(name, platform="ANDROID" | "IOS", project=<project>,
                     app_package=<e.g. com.example.app>,     # Android
                     bundle_id=<e.g. com.example.app>,       # iOS
                     cloud_provider="BROWSERSTACK",
-                    cloud_config={"appUrl": "bs://…", "userName": …, "accessKey": …,
-                                  "deviceName": "Google Pixel 7", "osVersion": "13.0"})
+                    device="Google Pixel 7", os_version="13.0",
+                    app_url="bs://…")                       # optional; see below
   ```
-  - Ask the user for the farm user and key, and for the `bs://` app URL from their BrowserStack upload.
-  - `osVersion` must be a full version: `"13.0"`, not `"13"`. A short version fails within about a second, before any device is booked. If that happens, it's this setting, not the farm.
-- App login: `add_environment_credential(environment, tag, username, password)` with values **the user gives you**. Never fill in a password yourself, not even a public demo one; ask. The test refers to the tag.
+  - `os_version` must be a full version: `"13.0"`, not `"13"`. A short version fails within about a second, before
+    any device is booked. If that happens, it's this setting, not the farm.
+  - **Leave out `app_url`** when the build is uploaded to the app record (§2): it is sent to BrowserStack for each
+    run, APK and `.ipa` alike. Give `app_url` only for a build the user already has on BrowserStack (`bs://…`).
+  - **iOS:** the `.ipa` must be signed for test devices (a store build cannot be installed). An iPhone needs its own
+    `device` and `os_version` (e.g. `"iPhone 14"`, `"16"`); a Pixel is not an iOS device. iOS has had few runs so
+    far: say so, and check the first run's result closely.
+- App login: `add_environment_credential(environment, tag, username, password)` with values **the user gives you**.
+  Never fill in a password yourself, not even a public demo one; ask. The test refers to the tag.
 
 ## 2. Element ids
 
