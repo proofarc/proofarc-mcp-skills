@@ -56,22 +56,27 @@ as `references` lists it (`selector: "{{eightsleep.login.email}}"`), and when th
 you found in §2, save it first with `set_application_property` (a group: screen, then control), then reference it.
 Logins stay `{{username}}`/`{{password}}`; never put a password, token or key in a property.
 
+First save what the test looks for, with values from the §2 inventory (once per application):
+```
+set_application_property(application, key="swaglabs", value='{"login":{"username":"accessibility:test-Username","password":"accessibility:test-Password","submit":"accessibility:test-LOGIN"},"products":{"title":"accessibility:test-PRODUCTS"}}')
+```
+Then the test holds only references, exactly as `get_application_properties` lists them:
 ```yaml
 name: standard user login shows products
 steps:
   - action: type
-    selector: accessibility:test-Username
+    selector: "{{swaglabs.login.username}}"
     value: "{{username}}"
   - action: type
-    selector: accessibility:test-Password
+    selector: "{{swaglabs.login.password}}"
     value: "{{password}}"
   - action: tap
-    selector: accessibility:test-LOGIN
+    selector: "{{swaglabs.login.submit}}"
   - action: assert_visible
-    selector: accessibility:test-PRODUCTS
+    selector: "{{swaglabs.products.title}}"
 ```
 
-- Selectors are `strategy:value`: `accessibility:`, `id:`, `xpath:` or `class:`.
+- A selector's saved value is `strategy:value`: `accessibility:`, `id:`, `xpath:` or `class:`.
 - Don't `tap` a field before `type`; `type` already focuses and clears it. An extra tap costs device time.
 - Logins only as `{{username}}` / `{{password}}`. A literal in a password field is refused.
 - Write steps in block style, one key per line.

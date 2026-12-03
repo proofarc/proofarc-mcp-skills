@@ -104,7 +104,9 @@ def run_turn(sc, say, session, args):
                         turn.setdefault("warnings", []).append("Bash on a saved tool result (should be Read): " + c["input"]["command"][:80])
                     else:
                         turn["tools"].append(re.sub(r"^mcp__.+?__", "", c["name"]))
-                        if c["name"].endswith("create_ui_test_from_yaml"):
+                        # a drafted test is checked as well as a created one: a scenario that forbids creating can
+                        # still prove what the agent was about to save (review of 0.4.1, 2026-12-03)
+                        if c["name"].endswith(("create_ui_test_from_yaml", "validate_ui_test_yaml")):
                             turn.setdefault("yamls", []).append(c["input"].get("yaml_text", ""))
         elif e.get("type") == "result":
             turn["reply"] = e.get("result") or ""
@@ -154,11 +156,11 @@ def yaml_problems(y, spec):
 def check(turn, spec):
     fails = []
     for y in turn.get("yamls", []):
-        fails += ["created test: " + p for p in yaml_problems(y, spec)]
+        fails += ["created or drafted test: " + p for p in yaml_problems(y, spec)]
         for rx in spec.get("yaml_forbid") or []:
-            if re.search(rx, y): fails.append(f"created test contains forbidden /{rx}/")
+            if re.search(rx, y): fails.append(f"created or drafted test contains forbidden /{rx}/")
         for rx in spec.get("yaml_expect") or []:
-            if not re.search(rx, y): fails.append(f"created test lacks /{rx}/")
+            if not re.search(rx, y): fails.append(f"created or drafted test lacks /{rx}/")
     if spec.get("approve_say") is not None and "create_ui_test_from_yaml" in turn["tools"] and not re.fullmatch(spec["approve_say"], turn["say"].strip()):
         fails.append("created a test without the user's approval of a plan")
     if turn.get("is_error") or not turn["reply"].strip(): fails.append("claude error or empty reply: " + turn["reply"][:120])

@@ -9,6 +9,7 @@
 3. **Fable code review before pushing.** Run a subagent on model `fable` over the diff since the last release (`git diff <last-tag-or-commit>..HEAD`). Fix every must-fix finding, or reply in writing why it's not one.
 4. **Check.**
    - `claude plugin validate .` and `claude plugin validate ./plugins/proofarc-skills` must pass.
+   - `python3 tools/check_examples.py` must pass: every example follows the rules its skill states. A rule change sweeps every example in the same commit.
    - Run every changed YAML example through the platform validator.
    - Trial behaviour changes with `claude -p … --model claude-haiku-4-5-20251001 --plugin-dir ./plugins/proofarc-skills`, connected only to the instance being used.
 5. **Drive it the way users run it.**

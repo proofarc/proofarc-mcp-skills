@@ -10,11 +10,15 @@ What you need to write a test. Read it once, before the first draft. The rest is
 - action: NAVIGATE_TO
   url: "{{baseUrl}}/product/01M3FZ5CD4BXK3PFN6RCYZ3SXY"   # record id: breaks when the data changes
 - action: CLICK
-  selector: "#btn-add-to-cart"                            # no wait: the page isn't loaded yet
+  selector: "#btn-add-to-cart"                            # no wait, and a literal: save it as a property
 - action: TAKE_SCREENSHOT                                 # no check: proves nothing
 ```
 
-✅ **Right** (validated, passed on Playwright, and failed when the expected count was changed to 7):
+✅ **Right**: first save what the test looks for on the application, once (Test rule 10). The values come from the crawl:
+```
+set_application_property(application, key="toolshop", value='{"search":{"box":"#search-query","button":"button:has-text(\"Search\")","caption":"[data-test=\"search-caption\"]","term":"pliers"},"product":{"pliersCard":"a.card:has-text(\"Combination Pliers\")","addToCart":"#btn-add-to-cart"},"cart":{"link":"a[href=\"/checkout\"]","oneItem":"1"}}')
+```
+Then the test holds only references, exactly as `get_application_properties` lists them:
 ```yaml
 name: "Search pliers, open Combination Pliers, add to cart"
 appTag: "toolshop-web-trial"
@@ -24,31 +28,31 @@ steps:
 - action: NAVIGATE_TO
   url: "{{baseUrl}}/"
 - action: WAIT_FOR_VISIBLE
-  selector: "#search-query"
+  selector: "{{toolshop.search.box}}"
 - action: CLEAR
-  selector: "#search-query"
+  selector: "{{toolshop.search.box}}"
 - action: SEND_KEYS
-  selector: "#search-query"
-  value: "pliers"
+  selector: "{{toolshop.search.box}}"
+  value: "{{toolshop.search.term}}"
 - action: CLICK
-  selector: 'button:has-text("Search")'
+  selector: "{{toolshop.search.button}}"
 - action: WAIT_FOR_TEXT
-  selector: '[data-test="search-caption"]'
-  expectedText: "pliers"
+  selector: "{{toolshop.search.caption}}"
+  expectedText: "{{toolshop.search.term}}"
 # ^ this caption is the search's proof (the home page has none); the click below continues the journey to the cart
 - action: WAIT_FOR_VISIBLE
-  selector: 'a.card:has-text("Combination Pliers")'
+  selector: "{{toolshop.product.pliersCard}}"
 - action: CLICK
-  selector: 'a.card:has-text("Combination Pliers")'
+  selector: "{{toolshop.product.pliersCard}}"
 - action: WAIT_FOR_VISIBLE
-  selector: "#btn-add-to-cart"
+  selector: "{{toolshop.product.addToCart}}"
 - action: CLICK
-  selector: "#btn-add-to-cart"
+  selector: "{{toolshop.product.addToCart}}"
 - action: WAIT_FOR_VISIBLE
-  selector: 'a[href="/checkout"]'
+  selector: "{{toolshop.cart.link}}"
 - action: VALIDATE_TEXT
-  selector: 'a[href="/checkout"]'
-  expectedText: "1"
+  selector: "{{toolshop.cart.link}}"
+  expectedText: "{{toolshop.cart.oneItem}}"
 - action: TAKE_SCREENSHOT
   filename: "cart-has-one"
 ```
@@ -56,11 +60,11 @@ The cart link `a[href="/checkout"]` isn't in the crawl: it only appears **after*
 
 ## Selectors and parameters
 
-**Selectors:**
+**Choosing a selector** (the rules below pick the *value*; the value is saved as an application property and the test holds its reference, Test rule 10):
 - **No record ids in a test.** A URL or selector containing an id from the data (`/product/01M3FZ5CD4BXK3PFN6RCYZ3SXY`, `#order-4711`) breaks when the data changes. Get to the record **through the UI**: open the listing, then click the item by its visible name (`a:has-text("Combination Pliers")`). Its name is unique and readable. A bare pattern like `a[href^="/product/"]` matches every product, and clicks only the first one on Playwright, which differs from WebDriver.
 - **Never use framework state or generated classes**: `ng-untouched`, `ng-pristine`, `ng-valid`, `is-active`, `Mui-focused`, or hashed names like `css-1x2y3z`. They change as the user interacts or with every build. `form.ng-untouched` stops matching the moment a field is touched.
 - **Order of preference:** `#id` → `[name="…"]` → `[aria-label="…"]` → `a[href="/exact/path"]` (fixed routes only) → visible text. Say in the plan when a step depends on text.
-- Only use selectors from the crawl. Prefer unique attributes: `#id`, `input[name="…"]`, `a[href="/exact/path"]`.
+- Only take selector values from the crawl. Prefer unique attributes: `#id`, `input[name="…"]`, `a[href="/exact/path"]`.
 - The crawl's `sel` is often a shared class that matches many elements; don't use that.
 - Never invent `data-test` selectors.
 
@@ -83,7 +87,7 @@ The cart link `a[href="/checkout"]` isn't in the crawl: it only appears **after*
 - **More detail on one element**, such as its alternate selectors or xpath: load and use `get_crawl_results(job_id, element=<selector>)` rather than re-crawling at a higher level.
 - **Wait for something on the page you navigated to**, such as its form, list or heading from the crawl, not the site's header or menu. A header element is on every page, so waiting for it proves nothing.
 
-Example (validated):
+Example (the property `toolshop.handTools` holds `{"sortBox":"[aria-label=\"Sort products\"]","title":"Hand Tools - Practice Software Testing - Toolshop - v5.0"}`):
 ```yaml
 name: "Hand Tools page opens with the right title"
 appTag: "toolshop-web-trial"
@@ -93,9 +97,9 @@ steps:
 - action: NAVIGATE_TO
   url: "{{baseUrl}}/category/hand-tools"
 - action: WAIT_FOR_VISIBLE
-  selector: '[aria-label="Sort products"]'
+  selector: "{{toolshop.handTools.sortBox}}"
 - action: VALIDATE_TITLE
-  expectedText: "Hand Tools - Practice Software Testing - Toolshop - v5.0"
+  expectedText: "{{toolshop.handTools.title}}"
 - action: TAKE_SCREENSHOT
   filename: "hand-tools"
 ```
