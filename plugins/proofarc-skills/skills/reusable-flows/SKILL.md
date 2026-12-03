@@ -48,11 +48,17 @@ steps:
 - Something that differs per caller (a category, a product name) is an input: `inputs: [{name: category, required: true}]`
   and `{{input.category}}` in the steps; the caller passes `inputs: {category: "hand-tools"}`. A left-out optional
   input is empty text.
+- **Values the block captures and the test reads later.** Look in the moved steps for every capture (a step that
+  saves a value under a name, e.g. `variable: orderId`), then search the steps **after** the block for `{{orderId}}`.
+  Inside a flow a capture stays the flow's own, so a later step would no longer find it. On web, list each such name
+  in the flow's `outputs: [orderId]`; the calling test then reads `{{orderId}}` as before. On **mobile** a flow has no
+  outputs: a block whose capture is read after it cannot become a flow. Leave those tests as they are and say so.
 - `save_flow(application, yaml_text)`. A flow can call other flows, three deep.
 
 ## 3. Move one test first, prove it, then the rest
 
 1. Take one test. Check its first steps equal the flow's steps **exactly** (compare them, don't eyeball).
+   Check too that every value the block captures and a later step reads is one of the flow's `outputs`.
 2. Replace those steps with `- flow: signIn`, keep every other step, the test's name, login and tags. Update the test
    itself (`update_ui_test_from_yaml` / `update_mobile_test`): it keeps its id and its run history. Never create a copy
    and delete the original.
