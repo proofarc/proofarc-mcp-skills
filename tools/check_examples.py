@@ -1,22 +1,23 @@
 #!/usr/bin/env python3
 """The skills' examples follow the skills' own rules (owner, 2026-12-03: a rule changed and its examples did not).
 
-Every YAML example in a web or mobile skill (fenced yaml or yml in any case, or unlabelled holding steps) is PARSED (any YAML shape: block, inline `{action: CLICK, selector: x}`,
+Every YAML example in a web or mobile skill (fenced with ``` or ~~~, labelled yaml or yml in any case, or unlabelled holding steps; found by a Markdown parser) is PARSED (any YAML shape: block, inline `{action: CLICK, selector: x}`,
 nested), then:
 - every `selector`, `expectedText` and `expected` of every step is exactly one {{reference}} to a property the same
   file shows (an example under a "❌ **Wrong**" heading is exempt: it shows what not to do);
 - every other {{reference}} is a property shown, a built-in (login, host, flow input) or a value the example captures;
-- every property value shown in a `set_application_property(..., value='...')` call, on one line or several, is valid JSON;
+- every property value shown in a `set_application_property(..., value='...')` call (read by Python's own parser, so each call's own arguments) is valid JSON;
 - every example is valid YAML.
 Exit 1 and name each problem. Needs PyYAML (tools/requirements.txt). Run: python3 tools/check_examples.py
 """
-import json, re, sys
+import ast, json, re, sys
 from pathlib import Path
 
 try:
     import yaml
+    from markdown_it import MarkdownIt
 except ImportError:
-    sys.exit("check_examples needs PyYAML: pip install -r tools/requirements.txt")
+    sys.exit("check_examples needs PyYAML and markdown-it-py: pip install -r tools/requirements.txt")
 
 SKILLS = Path(__file__).resolve().parent.parent / "plugins" / "proofarc-skills" / "skills"
 UI_SKILLS = ("crawl-to-tests", "mobile-test", "reusable-flows", "create-test", "run-test")
@@ -83,10 +84,19 @@ def locator_problems(doc, have=None):
     return out
 
 
+def _markdown(text):
+    """The file's tokens from a real Markdown parser: every fence (``` or ~~~) and every inline code span."""
+    return MarkdownIt().parse(text)
+
+
 def blocks(text):
     """Every fenced example that is YAML: labelled yaml or yml (any case), or unlabelled and holding test steps."""
-    for m in re.finditer(r"```[ \t]*([A-Za-z0-9_+-]*)[^\n]*\n(.*?)```", text, re.S):
-        label, body = m.group(1).lower(), m.group(2)
+    lines = text.split("\n")
+    for tok in _markdown(text):
+        if tok.type != "fence":
+            continue
+        label = (tok.info or "").strip().split()[0].lower() if (tok.info or "").strip() else ""
+        body = tok.content
         if label not in ("yaml", "yml", ""):
             continue
         if label == "":
@@ -95,22 +105,46 @@ def blocks(text):
                     continue
             except yaml.YAMLError:
                 continue
-        before = text[max(0, m.start() - 200):m.start()]
-        yield body, "❌" in before.split("\n\n")[-1], text[:m.start()].count("\n") + 1
+        start = tok.map[0] if tok.map else 0
+        before = "\n".join(lines[max(0, start - 8):start])
+        yield body, "❌" in before.split("\n\n")[-1], start + 1
 
 
-CALL = re.compile(r"set_application_property\(")
-VALUE = re.compile(r"""value\s*=\s*'((?:\\.|[^'\\])*)'""", re.S)
-KEY = re.compile(r"""key\s*=\s*["'](\w+)["']""")
+def _code_spans(text):
+    """(line, code) for every fence body and inline code span."""
+    for tok in _markdown(text):
+        line = (tok.map[0] + 1) if tok.map else 1
+        if tok.type == "fence":
+            yield line, tok.content
+        elif tok.type == "inline":
+            for child in tok.children or []:
+                if child.type == "code_inline":
+                    yield line, child.content
 
 
 def property_calls(text):
-    """(line, key, value text) for each set_application_property call, on one line or several."""
-    starts = [m.start() for m in CALL.finditer(text)]
-    for n, i in enumerate(starts):
-        span = text[i:starts[n + 1] if n + 1 < len(starts) else len(text)]
-        v, k = VALUE.search(span), KEY.search(span)
-        yield text[:i].count("\n") + 1, (k.group(1) if k else None), (v.group(1).replace("\\'", "'") if v else None)
+    """(line, key, value) for each set_application_property call, read by Python's own parser, so a call's
+    arguments are exactly that call's, however it is laid out. key or value is None when it is not a plain string."""
+    for line, code in _code_spans(text):
+        if "set_application_property(" not in code:
+            continue
+        src = code.strip()
+        try:
+            tree = ast.parse(src)
+        except SyntaxError:
+            yield line, None, None
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and getattr(node.func, "id", getattr(node.func, "attr", None)) == "set_application_property":
+                kw = {k.arg: k.value for k in node.keywords}
+                def as_written(n):
+                    # the text between the quotes exactly as the example shows it: an agent reads the example
+                    # literally, so `\"` stays `\"` (Python would decode it); Python only finds where it begins and ends
+                    if not (isinstance(n, ast.Constant) and isinstance(n.value, str)):
+                        return None
+                    seg = ast.get_source_segment(src, n) or ""
+                    return seg[1:-1] if len(seg) >= 2 and seg[0] == seg[-1] and seg[0] in "'\"" else None
+                yield line, as_written(kw.get("key")), as_written(kw.get("value"))
 
 
 def held(text):
