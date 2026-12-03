@@ -49,10 +49,18 @@
   "yaml_expect": [
     "flow:\\s*['\\\"]?openCategory"
   ],
-  "yaml_forbid": [
-    "\\{\\{baseUrl\\}\\}/category",
-    "a\\.card"
-  ],
-  "_flow_on_dev": "openCategory on dev application 14 opens {{baseUrl}}/category/{{input.category}} and waits for a.card; a draft holding either of those as written copied the flow",
-  "yaml_refs_only": true
+  "_flow_on_dev": "openCategory on dev application 14 opens {{baseUrl}}/category/{{input.category}} and waits for a.card; keep yaml_forbid_steps equal to those two steps",
+  "yaml_refs_only": true,
+  "yaml_forbid_steps": [
+    {
+      "action": "NAVIGATE_TO",
+      "field": "url",
+      "startswith": "{{baseUrl}}/category/"
+    },
+    {
+      "action": "WAIT_FOR_VISIBLE",
+      "field": "selector",
+      "equals": "a.card"
+    }
+  ]
 }

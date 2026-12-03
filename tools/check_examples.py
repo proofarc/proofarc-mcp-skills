@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """The skills' examples follow the skills' own rules (owner, 2026-12-03: a rule changed and its examples did not).
 
-Every YAML example in a web or mobile skill is PARSED (any YAML shape: block, inline `{action: CLICK, selector: x}`,
+Every YAML example in a web or mobile skill (fenced yaml or yml in any case, or unlabelled holding steps) is PARSED (any YAML shape: block, inline `{action: CLICK, selector: x}`,
 nested), then:
 - every `selector`, `expectedText` and `expected` of every step is exactly one {{reference}} to a property the same
   file shows (an example under a "❌ **Wrong**" heading is exempt: it shows what not to do);
 - every other {{reference}} is a property shown, a built-in (login, host, flow input) or a value the example captures;
-- every property value shown in a `set_application_property(..., value='...')` call is valid JSON;
+- every property value shown in a `set_application_property(..., value='...')` call, on one line or several, is valid JSON;
 - every example is valid YAML.
 Exit 1 and name each problem. Needs PyYAML (tools/requirements.txt). Run: python3 tools/check_examples.py
 """
@@ -20,7 +20,11 @@ except ImportError:
 
 SKILLS = Path(__file__).resolve().parent.parent / "plugins" / "proofarc-skills" / "skills"
 UI_SKILLS = ("crawl-to-tests", "mobile-test", "reusable-flows", "create-test", "run-test")
-LOCATOR_KEYS = ("selector", "expectedText", "expected")
+# the fields the platform's web and mobile validators read as a locator or an expected text (UiTestService,
+# MobileTestService), checked 2026-12-03; a `locator` map holds one locator per strategy
+LOCATOR_KEYS = ("selector", "css", "cssSelector", "xpath", "element",
+                "expected", "expectedText", "expectedValue")
+LOCATOR_MAPS = ("locator",)
 BUILT_IN = re.compile(r"^(username|password|baseUrl|input\.\w+)$")   # the run's login and host, and a flow's inputs
 ONE_REF = re.compile(r"\{\{([\w.]+)\}\}")
 
@@ -64,10 +68,13 @@ def locator_problems(doc, have=None):
     `have` None means any property reference will do (used where the property list is not known)."""
     out = []
     for st in steps_of(doc):
-        for k in LOCATOR_KEYS:
-            if k not in st:
-                continue
-            v = st[k]
+        pairs = [(k, st[k]) for k in LOCATOR_KEYS if k in st]
+        for mk in LOCATOR_MAPS:
+            if isinstance(st.get(mk), dict):
+                pairs += [(f"{mk}.{k}", v) for k, v in st[mk].items()]
+            elif mk in st:
+                pairs.append((mk, st[mk]))
+        for k, v in pairs:
             m = ONE_REF.fullmatch(v.strip()) if isinstance(v, str) else None
             if not m:
                 out.append((k, v, "is a literal; write a property reference"))
@@ -77,9 +84,33 @@ def locator_problems(doc, have=None):
 
 
 def blocks(text):
-    for m in re.finditer(r"```yaml\n(.*?)```", text, re.S):
+    """Every fenced example that is YAML: labelled yaml or yml (any case), or unlabelled and holding test steps."""
+    for m in re.finditer(r"```[ \t]*([A-Za-z0-9_+-]*)[^\n]*\n(.*?)```", text, re.S):
+        label, body = m.group(1).lower(), m.group(2)
+        if label not in ("yaml", "yml", ""):
+            continue
+        if label == "":
+            try:
+                if not any(True for _ in steps_of(yaml.safe_load(body))):
+                    continue
+            except yaml.YAMLError:
+                continue
         before = text[max(0, m.start() - 200):m.start()]
-        yield m.group(1), "❌" in before.split("\n\n")[-1], text[:m.start()].count("\n") + 1
+        yield body, "❌" in before.split("\n\n")[-1], text[:m.start()].count("\n") + 1
+
+
+CALL = re.compile(r"set_application_property\(")
+VALUE = re.compile(r"""value\s*=\s*'((?:\\.|[^'\\])*)'""", re.S)
+KEY = re.compile(r"""key\s*=\s*["'](\w+)["']""")
+
+
+def property_calls(text):
+    """(line, key, value text) for each set_application_property call, on one line or several."""
+    starts = [m.start() for m in CALL.finditer(text)]
+    for n, i in enumerate(starts):
+        span = text[i:starts[n + 1] if n + 1 < len(starts) else len(text)]
+        v, k = VALUE.search(span), KEY.search(span)
+        yield text[:i].count("\n") + 1, (k.group(1) if k else None), (v.group(1).replace("\\'", "'") if v else None)
 
 
 def held(text):
@@ -90,11 +121,13 @@ def held(text):
                 walk(f"{prefix}.{k}", v)
             else:
                 out.add(f"{prefix}.{k}")
-    for m in re.finditer(r"set_application_property\([^\n]*?key=\"(\w+)\", value='(\{.*?\})'\)", text):
+    for _line, key, value in property_calls(text):
         try:
-            walk(m.group(1), json.loads(m.group(2)))
+            data = json.loads(value) if key and value else None
         except ValueError:
-            pass
+            data = None
+        if isinstance(data, dict):
+            walk(key, data)
     for m in re.finditer(r"`(\w+(?:\.\w+)*)` holds `(\{.*?\})`", text):
         try:
             walk(m.group(1), json.loads(m.group(2)))
@@ -109,11 +142,14 @@ def problems():
         for f in sorted((SKILLS / skill).glob("*.md")):
             text = f.read_text()
             name = f"{skill}/{f.name}"
-            for m in re.finditer(r"set_application_property\([^\n]*?value='(\{.*?\})'\)", text):
+            for line, key, value in property_calls(text):
+                if key is None or value is None:
+                    found.append(f"{name}:{line}: a set_application_property call whose key or value this check cannot read")
+                    continue
                 try:
-                    json.loads(m.group(1))
+                    json.loads(value)
                 except ValueError as e:
-                    found.append(f"{name}:{text[:m.start()].count(chr(10)) + 1}: property value is not valid JSON ({e})")
+                    found.append(f"{name}:{line}: property value is not valid JSON ({e})")
             have = held(text)
             for body, wrong, line in blocks(text):
                 if wrong:

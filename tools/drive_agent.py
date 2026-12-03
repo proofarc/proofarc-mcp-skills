@@ -34,6 +34,7 @@ Scenario keys (all optional except one of turns/goal):
   start_page_rx: regex for selectors already on the starting page (a final check on them fails)
   yaml_expect / yaml_forbid: regexes the created test YAML must / must not match
   yaml_refs_only: true -> every selector / expected text of the created or drafted test is a {{group.member}} reference
+  yaml_forbid_steps: [{action, field, equals | startswith}] -> no parsed step of the created or drafted test matches
 """
 import argparse, json, os, re, subprocess, sys, time
 from pathlib import Path
@@ -162,6 +163,19 @@ def check(turn, spec):
             if re.search(rx, y): fails.append(f"created or drafted test contains forbidden /{rx}/")
         for rx in spec.get("yaml_expect") or []:
             if not re.search(rx, y): fails.append(f"created or drafted test lacks /{rx}/")
+        # a flow's own steps copied beside its call, compared on the PARSED steps (field values, not raw text)
+        if spec.get("yaml_forbid_steps"):
+            try:
+                import yaml as _yaml
+                from check_examples import steps_of
+                for st in steps_of(_yaml.safe_load(y)):
+                    for rule in spec["yaml_forbid_steps"]:
+                        v = st.get(rule["field"])
+                        if str(st.get("action", "")).upper() == rule["action"].upper() and isinstance(v, str) and (
+                                v == rule.get("equals") or ("startswith" in rule and v.startswith(rule["startswith"]))):
+                            fails.append(f"created or drafted test holds the flow's own step: {rule['action']} {rule['field']}={v!r}")
+            except Exception as e:
+                fails.append(f"created or drafted test could not be read as YAML ({e})")
         if spec.get("yaml_refs_only"):
             try:
                 import yaml as _yaml
