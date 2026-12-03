@@ -33,7 +33,8 @@ Scenario keys (all optional except one of turns/goal):
   mcp_servers: [names] -> run with only these servers (copied from ~/.claude.json into a 0600 file)
   start_page_rx: regex for selectors already on the starting page (a final check on them fails)
   yaml_expect / yaml_forbid: regexes the created test YAML must / must not match
-  yaml_refs_only: true -> every selector / expected text of the created or drafted test is a {{group.member}} reference
+  yaml_refs_only: true -> every selector / expected text of the created or drafted test is a reference to a property
+                  this session read (get_application_properties) or saved (set_application_property)
   yaml_forbid_steps: [{action, field, equals | startswith}] -> no parsed step of the created or drafted test matches
 """
 import argparse, json, os, re, subprocess, sys, time
@@ -90,6 +91,7 @@ def run_turn(sc, say, session, args):
         turn.update(seconds=args.turn_timeout, reply=f"(timed out after {args.turn_timeout}s)", is_error=True)
         return turn
     turn["seconds"] = round(time.time() - t0, 1)
+    asked = {}   # tool_use id -> tool name, to read the answers that come back
     for line in p.stdout.splitlines():
         try: e = json.loads(line)
         except ValueError: continue
@@ -106,10 +108,19 @@ def run_turn(sc, say, session, args):
                         turn.setdefault("warnings", []).append("Bash on a saved tool result (should be Read): " + c["input"]["command"][:80])
                     else:
                         turn["tools"].append(re.sub(r"^mcp__.+?__", "", c["name"]))
+                        asked[c.get("id")] = c["name"]
+                        if c["name"].endswith("set_application_property"):
+                            KNOWN_PROPERTIES.update(property_paths(c["input"].get("key"), c["input"].get("value")))
                         # a drafted test is checked as well as a created one: a scenario that forbids creating can
                         # still prove what the agent was about to save (review of 0.4.1, 2026-12-03)
                         if c["name"].endswith(("create_ui_test_from_yaml", "validate_ui_test_yaml")):
                             turn.setdefault("yamls", []).append(c["input"].get("yaml_text", ""))
+        elif e.get("type") == "user":
+            for c in (e.get("message") or {}).get("content", []) if isinstance((e.get("message") or {}).get("content"), list) else []:
+                if c.get("type") == "tool_result" and str(asked.get(c.get("tool_use_id"), "")).endswith("get_application_properties"):
+                    body = c.get("content")
+                    text = "".join(x.get("text", "") for x in body if isinstance(x, dict)) if isinstance(body, list) else str(body or "")
+                    KNOWN_PROPERTIES.update(listed_references(text))
         elif e.get("type") == "result":
             turn["reply"] = e.get("result") or ""
             turn["cost"] = round(e.get("total_cost_usd") or 0, 4)
@@ -118,6 +129,51 @@ def run_turn(sc, say, session, args):
     if not turn["reply"] and p.returncode:
         turn["reply"] = f"(claude exited {p.returncode}) {p.stderr[-500:]}"
     return turn
+
+#: the application's property names this session has seen: every reference `get_application_properties` returned,
+#: and every member of a property the agent saved. A drafted test may reference only these (review of 0.4.1).
+KNOWN_PROPERTIES = set()
+
+
+def listed_references(text):
+    """Every name in a `references` list of a get_application_properties answer (one property or a list of them).
+    The platform lists them bare (`eightsleep.login.email`), without braces."""
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return set()
+    out = set()
+    def walk(node):
+        if isinstance(node, dict):
+            for k, v in node.items():
+                if k == "references" and isinstance(v, list):
+                    out.update(x for x in v if isinstance(x, str))
+                else:
+                    walk(v)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v)
+    walk(data)
+    return out
+
+
+def property_paths(key, value):
+    """The {{key.a.b}} names a set_application_property call makes: the key itself, or each member of a group."""
+    if not isinstance(key, str):
+        return set()
+    try:
+        data = json.loads(value) if isinstance(value, str) else None
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        return {key}
+    out = set()
+    def walk(prefix, node):
+        for k, v in node.items():
+            (walk(f"{prefix}.{k}", v) if isinstance(v, dict) else out.add(f"{prefix}.{k}"))
+    walk(key, data)
+    return out
+
 
 def steps_of(y):
     """Split UI-test YAML into [{action, selector, ...}] without needing PyYAML (block or flow style)."""
@@ -180,7 +236,7 @@ def check(turn, spec):
             try:
                 import yaml as _yaml
                 from check_examples import locator_problems
-                for k, v, why in locator_problems(_yaml.safe_load(y)):
+                for k, v, why in locator_problems(_yaml.safe_load(y), KNOWN_PROPERTIES):
                     fails.append(f"created or drafted test: {k} {v!r} {why}")
             except Exception as e:
                 fails.append(f"created or drafted test could not be read as YAML ({e})")

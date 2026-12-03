@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The skills' examples follow the skills' own rules (owner, 2026-12-03: a rule changed and its examples did not).
 
-Every YAML example in a web or mobile skill (fenced with ``` or ~~~, labelled yaml or yml in any case, or unlabelled holding steps; found by a Markdown parser) is PARSED (any YAML shape: block, inline `{action: CLICK, selector: x}`,
+Every YAML example in a web or mobile skill (found by a Markdown parser: a fence labelled yaml or yml in any case, and any other fence, indented code block or inline code span that parses as test steps) is PARSED (any YAML shape: block, inline `{action: CLICK, selector: x}`,
 nested), then:
 - every `selector`, `expectedText` and `expected` of every step is exactly one {{reference}} to a property the same
   file shows (an example under a "❌ **Wrong**" heading is exempt: it shows what not to do);
@@ -27,7 +27,7 @@ LOCATOR_KEYS = ("selector", "css", "cssSelector", "xpath", "element",
                 "expected", "expectedText", "expectedValue")
 LOCATOR_MAPS = ("locator",)
 BUILT_IN = re.compile(r"^(username|password|baseUrl|input\.\w+)$")   # the run's login and host, and a flow's inputs
-ONE_REF = re.compile(r"\{\{([\w.]+)\}\}")
+ONE_REF = re.compile(r"\{\{(\w+(?:\.\w+)*)\}\}")   # a name, or dotted names; never an empty part
 
 
 def steps_of(node):
@@ -66,7 +66,7 @@ def captured_of(doc):
 
 def locator_problems(doc, have=None):
     """(key, value, why) for each selector or expected text that is not one reference to a known property.
-    `have` None means any property reference will do (used where the property list is not known)."""
+    `have` is the set of property names that exist (shown in the file, or read and saved in an agent session)."""
     out = []
     for st in steps_of(doc):
         pairs = [(k, st[k]) for k in LOCATOR_KEYS if k in st]
@@ -79,8 +79,8 @@ def locator_problems(doc, have=None):
             m = ONE_REF.fullmatch(v.strip()) if isinstance(v, str) else None
             if not m:
                 out.append((k, v, "is a literal; write a property reference"))
-            elif "." not in m.group(1) or (have is not None and m.group(1) not in have):
-                out.append((k, v, "is not a property this file shows"))
+            elif "." not in m.group(1) or m.group(1) not in (have or set()):
+                out.append((k, v, "is not a known property (none shown or read has that name)"))
     return out
 
 
@@ -90,24 +90,29 @@ def _markdown(text):
 
 
 def blocks(text):
-    """Every fenced example that is YAML: labelled yaml or yml (any case), or unlabelled and holding test steps."""
+    """Every example that is YAML test steps: a fence labelled yaml or yml (any case), and any other code the Markdown
+    parser finds (an unlabelled fence, an indented code block, an inline code span) that parses as test steps."""
     lines = text.split("\n")
-    for tok in _markdown(text):
-        if tok.type != "fence":
-            continue
-        label = (tok.info or "").strip().split()[0].lower() if (tok.info or "").strip() else ""
-        body = tok.content
-        if label not in ("yaml", "yml", ""):
-            continue
-        if label == "":
-            try:
-                if not any(True for _ in steps_of(yaml.safe_load(body))):
-                    continue
-            except yaml.YAMLError:
-                continue
-        start = tok.map[0] if tok.map else 0
+    def holds_steps(body):
+        try:
+            return any(True for _ in steps_of(yaml.safe_load(body)))
+        except yaml.YAMLError:
+            return False
+    def wrong_before(start):
         before = "\n".join(lines[max(0, start - 8):start])
-        yield body, "❌" in before.split("\n\n")[-1], start + 1
+        return "❌" in before.split("\n\n")[-1]
+    for tok in _markdown(text):
+        start = tok.map[0] if tok.map else 0
+        if tok.type == "fence":
+            label = (tok.info or "").strip().split()[0].lower() if (tok.info or "").strip() else ""
+            if label in ("yaml", "yml") or (label == "" and holds_steps(tok.content)):
+                yield tok.content, wrong_before(start), start + 1
+        elif tok.type == "code_block" and holds_steps(tok.content):
+            yield tok.content, wrong_before(start), start + 1
+        elif tok.type == "inline":
+            for child in tok.children or []:
+                if child.type == "code_inline" and holds_steps(child.content):
+                    yield child.content, wrong_before(start), start + 1
 
 
 def _code_spans(text):
