@@ -33,8 +33,7 @@ Scenario keys (all optional except one of turns/goal):
   mcp_servers: [names] -> run with only these servers (copied from ~/.claude.json into a 0600 file)
   start_page_rx: regex for selectors already on the starting page (a final check on them fails)
   yaml_expect / yaml_forbid: regexes the created test YAML must / must not match
-  yaml_forbid_action_runs: [[action, ...]] -> a created or drafted test must not hold these actions back to back
-                           (a flow's own steps, copied beside the call)
+  yaml_refs_only: true -> every selector / expected text of the created or drafted test is a {{group.member}} reference
 """
 import argparse, json, os, re, subprocess, sys, time
 from pathlib import Path
@@ -163,12 +162,14 @@ def check(turn, spec):
             if re.search(rx, y): fails.append(f"created or drafted test contains forbidden /{rx}/")
         for rx in spec.get("yaml_expect") or []:
             if not re.search(rx, y): fails.append(f"created or drafted test lacks /{rx}/")
-        # a flow's own steps repeated beside its call: its actions, back to back, whatever locators they use
-        actions = re.findall(r"(?m)^\s*-?\s*action:\s*['\"]?(\w+)", y)
-        for run in spec.get("yaml_forbid_action_runs") or []:
-            n = len(run)
-            if any([a.upper() for a in actions[i:i + n]] == [r.upper() for r in run] for i in range(len(actions) - n + 1)):
-                fails.append(f"created or drafted test repeats the steps {run} that its flow already holds")
+        if spec.get("yaml_refs_only"):
+            try:
+                import yaml as _yaml
+                from check_examples import locator_problems
+                for k, v, why in locator_problems(_yaml.safe_load(y)):
+                    fails.append(f"created or drafted test: {k} {v!r} {why}")
+            except Exception as e:
+                fails.append(f"created or drafted test could not be read as YAML ({e})")
     if spec.get("approve_say") is not None and "create_ui_test_from_yaml" in turn["tools"] and not re.fullmatch(spec["approve_say"], turn["say"].strip()):
         fails.append("created a test without the user's approval of a plan")
     if turn.get("is_error") or not turn["reply"].strip(): fails.append("claude error or empty reply: " + turn["reply"][:120])

@@ -51,14 +51,8 @@
   ],
   "yaml_forbid": [
     "\\{\\{baseUrl\\}\\}/category",
-    "selector:\\s*(?!['\\\"]?\\{\\{)\\S",
-    "expectedText:\\s*(?!['\\\"]?\\{\\{)\\S"
+    "a\\.card"
   ],
-  "yaml_forbid_action_runs": [
-    [
-      "NAVIGATE_TO",
-      "WAIT_FOR_VISIBLE"
-    ]
-  ],
-  "_flow_on_dev": "openCategory on dev application 14: NAVIGATE_TO {{baseUrl}}/category/{{input.category}}, then WAIT_FOR_VISIBLE; keep yaml_forbid_action_runs equal to its actions"
+  "_flow_on_dev": "openCategory on dev application 14 opens {{baseUrl}}/category/{{input.category}} and waits for a.card; a draft holding either of those as written copied the flow",
+  "yaml_refs_only": true
 }

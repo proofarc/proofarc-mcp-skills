@@ -1,45 +1,107 @@
 #!/usr/bin/env python3
 """The skills' examples follow the skills' own rules (owner, 2026-12-03: a rule changed and its examples did not).
 
-For every web and mobile skill file:
-- every `selector:`, `expectedText:` and `expected:` in a YAML example is a {{reference}}, never a literal
-  (an example under a "❌ **Wrong**" heading is exempt: it shows what not to do);
+Every YAML example in a web or mobile skill is PARSED (any YAML shape: block, inline `{action: CLICK, selector: x}`,
+nested), then:
+- every `selector`, `expectedText` and `expected` of every step is exactly one {{reference}} to a property the same
+  file shows (an example under a "❌ **Wrong**" heading is exempt: it shows what not to do);
+- every other {{reference}} is a property shown, a built-in (login, host, flow input) or a value the example captures;
 - every property value shown in a `set_application_property(..., value='...')` call is valid JSON;
-- a `selector:` / expected-text reference is a property the same file shows (never a bare one-word name);
-- any other reference is a property shown, a built-in (login, host, flow input) or a value captured in the same example.
-Exit 1 and name each problem. Run: python3 tools/check_examples.py
+- every example is valid YAML.
+Exit 1 and name each problem. Needs PyYAML (tools/requirements.txt). Run: python3 tools/check_examples.py
 """
 import json, re, sys
 from pathlib import Path
+
+try:
+    import yaml
+except ImportError:
+    sys.exit("check_examples needs PyYAML: pip install -r tools/requirements.txt")
 
 SKILLS = Path(__file__).resolve().parent.parent / "plugins" / "proofarc-skills" / "skills"
 UI_SKILLS = ("crawl-to-tests", "mobile-test", "reusable-flows", "create-test", "run-test")
 LOCATOR_KEYS = ("selector", "expectedText", "expected")
 BUILT_IN = re.compile(r"^(username|password|baseUrl|input\.\w+)$")   # the run's login and host, and a flow's inputs
+ONE_REF = re.compile(r"\{\{([\w.]+)\}\}")
+
+
+def steps_of(node):
+    """Every mapping with an `action`, wherever it sits in the document."""
+    if isinstance(node, dict):
+        if "action" in node:
+            yield node
+        for v in node.values():
+            yield from steps_of(v)
+    elif isinstance(node, list):
+        for v in node:
+            yield from steps_of(v)
+
+
+def strings_of(node):
+    if isinstance(node, str):
+        yield node
+    elif isinstance(node, dict):
+        for v in node.values():
+            yield from strings_of(v)
+    elif isinstance(node, list):
+        for v in node:
+            yield from strings_of(v)
+
+
+def captured_of(doc):
+    names = set()
+    for st in steps_of(doc):
+        for k in ("variable", "variableName"):
+            if isinstance(st.get(k), str):
+                names.add(st[k])
+    if isinstance(doc, dict) and isinstance(doc.get("outputs"), list):
+        names |= {o for o in doc["outputs"] if isinstance(o, str)}
+    return names
+
+
+def locator_problems(doc, have=None):
+    """(key, value, why) for each selector or expected text that is not one reference to a known property.
+    `have` None means any property reference will do (used where the property list is not known)."""
+    out = []
+    for st in steps_of(doc):
+        for k in LOCATOR_KEYS:
+            if k not in st:
+                continue
+            v = st[k]
+            m = ONE_REF.fullmatch(v.strip()) if isinstance(v, str) else None
+            if not m:
+                out.append((k, v, "is a literal; write a property reference"))
+            elif "." not in m.group(1) or (have is not None and m.group(1) not in have):
+                out.append((k, v, "is not a property this file shows"))
+    return out
+
 
 def blocks(text):
     for m in re.finditer(r"```yaml\n(.*?)```", text, re.S):
         before = text[max(0, m.start() - 200):m.start()]
         yield m.group(1), "❌" in before.split("\n\n")[-1], text[:m.start()].count("\n") + 1
 
+
 def held(text):
     out = set()
+    def walk(prefix, node):
+        for k, v in node.items():
+            if isinstance(v, dict):
+                walk(f"{prefix}.{k}", v)
+            else:
+                out.add(f"{prefix}.{k}")
     for m in re.finditer(r"set_application_property\([^\n]*?key=\"(\w+)\", value='(\{.*?\})'\)", text):
         try:
-            data = json.loads(m.group(2))
+            walk(m.group(1), json.loads(m.group(2)))
         except ValueError:
-            continue
-        def walk(prefix, node):
-            for k, v in node.items():
-                (walk if isinstance(v, dict) else lambda p, _v: out.add(p))(f"{prefix}.{k}", v)
-        walk(m.group(1), data)
+            pass
     for m in re.finditer(r"`(\w+(?:\.\w+)*)` holds `(\{.*?\})`", text):
         try:
-            data = json.loads(m.group(2))
+            walk(m.group(1), json.loads(m.group(2)))
         except ValueError:
-            continue
-        out |= {f"{m.group(1)}.{k}" for k in data}
+            pass
     return out
+
 
 def problems():
     found = []
@@ -53,23 +115,23 @@ def problems():
                 except ValueError as e:
                     found.append(f"{name}:{text[:m.start()].count(chr(10)) + 1}: property value is not valid JSON ({e})")
             have = held(text)
-            for body, wrong, line0 in blocks(text):
+            for body, wrong, line in blocks(text):
                 if wrong:
                     continue
-                captured = set(re.findall(r"(?:variable|variableName|outputs?):\s*\[?\s*['\"]?(\w+)", body))
-                for i, line in enumerate(body.split("\n")):
-                    m = re.match(r"\s*-?\s*(%s):\s*(.+?)\s*$" % "|".join(LOCATOR_KEYS), line)
-                    if m:
-                        ref = re.fullmatch(r"""["']?\{\{([\w.]+)\}\}["']?""", m.group(2))
-                        if not ref:
-                            found.append(f"{name}:{line0 + i + 1}: {m.group(1)} is a literal ({m.group(2)}); write a property reference")
-                        elif ref.group(1) not in have:
-                            found.append(f"{name}:{line0 + i + 1}: {m.group(1)} {{{{{ref.group(1)}}}}} is not a property this file shows")
-                        continue
-                    for ref in re.findall(r"\{\{([\w.]+)\}\}", line):
+                try:
+                    doc = yaml.safe_load(body)
+                except yaml.YAMLError as e:
+                    found.append(f"{name}:{line}: the example is not valid YAML ({str(e).splitlines()[0]})")
+                    continue
+                for k, v, why in locator_problems(doc, have):
+                    found.append(f"{name}:{line}: {k} {v!r} {why}")
+                captured = captured_of(doc)
+                for s in strings_of(doc):
+                    for ref in ONE_REF.findall(s):
                         if not (BUILT_IN.match(ref) or ref in have or ref in captured):
-                            found.append(f"{name}:{line0 + i + 1}: {{{{{ref}}}}} is neither a property this file shows, a built-in nor a captured value")
-    return found
+                            found.append(f"{name}:{line}: {{{{{ref}}}}} is neither a property this file shows, a built-in nor a captured value")
+    return sorted(set(found))
+
 
 if __name__ == "__main__":
     p = problems()
