@@ -37,9 +37,12 @@ description: Use whenever the user asks to create, write, build or suggest UI / 
 10. **Reuse before you write.** Before drafting, load and call `list_flows(application)` and
     `get_application_properties(application)` (once per session). A block of steps a flow already holds (signing in,
     opening a page) is one line, `- flow: <name>`, never copied steps; a flow's `inputs:` are given on the call
-    (`inputs: {category: "hand-tools"}`). A locator or expected text the application already has as a property is
-    written as its reference, exactly as `references` lists it (`selector: "{{shop.login.submit}}"`), never as the
-    literal. A test that calls a flow is validated with its `application`
+    (`inputs: {category: "hand-tools"}`). **Every locator and expected text is a property**, never a literal in the
+    test: use the reference exactly as `references` lists it (`selector: "{{shop.login.submit}}"`), and when the
+    application has none for it yet, save it first with `set_application_property` (a group: screen, then control,
+    e.g. `key="shop"`, `value='{"search":{"button":"[data-test=\"search-submit\"]"}}'`), then reference it. A
+    script an `EXECUTE_JS` step needs in more than one test is a property too. Addresses stay `{{baseUrl}}/path`;
+    logins stay `{{username}}`/`{{password}}`; never put a password, token or key in a property. A test that calls a flow is validated with its `application`
     (`validate_ui_test_yaml(yaml_text, application=<app>)`), or the platform cannot see the flow's steps.
 
 `target` always means the target's **id** from `get_working_context` (or `list_targets`). How to write a test (examples, selectors, actions): `reference.md` in this skill's folder; more detail for steps 1–4 is in `steps.md`. Read it once before drafting the first test.

@@ -51,10 +51,10 @@ Never put either into a test.
 
 **Reuse before you write.** Once per session, call `list_flows(application)` and
 `get_application_properties(application)` for the app's application. A sign-in or any block of steps a flow already
-holds is one line, `- flow: <name>` (its `inputs:` on the call). A selector or expected text the application already
-has as a property is written as its reference, exactly as `references` lists it
-(`selector: "{{eightsleep.login.email}}"`), never as the literal. If several tests will need a selector you found in
-§2, save it once with `set_application_property` (a group: screen, then control) and reference it.
+holds is one line, `- flow: <name>` (its `inputs:` on the call). **Every selector and expected text is a property**, never a literal in the test: use the reference exactly
+as `references` lists it (`selector: "{{eightsleep.login.email}}"`), and when the application has none for a selector
+you found in §2, save it first with `set_application_property` (a group: screen, then control), then reference it.
+Logins stay `{{username}}`/`{{password}}`; never put a password, token or key in a property.
 
 ```yaml
 name: standard user login shows products

@@ -72,9 +72,9 @@ steps:
 `save_flow` on a flow that tests use is refused once with `FLOW_IN_USE`, naming every test and flow it changes. Tell
 the user that list, and save again with `confirm=True` only when they agree. Then run the affected tests.
 
-## 5. Properties for repeated locators
+## 5. Properties for every locator
 
-When the same selector or expected text appears in several tests, save it once:
+Every selector and expected text belongs in a property, in flows as well as tests; save each one once:
 `set_application_property(application, key="shop", value='{"login":{"email":"#email","submit":"button[type=\'submit\']"}}')`
 (a group: screen, then control). `get_application_properties` lists the exact references (`{{shop.login.email}}`);
 use only those. Properties are test data: never a password, token or key.
