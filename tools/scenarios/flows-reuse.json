@@ -1,0 +1,22 @@
+{
+  "name": "0.4.1: a web test for an app that already has a flow calls the flow instead of copying its steps",
+  "cwd": "~/skill-trial",
+  "model": "claude-haiku-4-5-20251001",
+  "plugin_dir": "../../plugins/proofarc-skills",
+  "mcp_servers": ["proofarc-dev"],
+  "allowed_tools": ["Skill", "ToolSearch", "Read", "mcp__proofarc-dev__*"],
+  "goal": {
+    "first": "On proofarc-dev, write a web test for Toolshop (Angular) in the environment skill-trial-2-toolshop: open the Hand Tools category and check that Combination Pliers is listed. Show me the plan.",
+    "expect_skill": "crawl-to-tests",
+    "until": "(?i)openCategory",
+    "until_tools": {"list_flows": 1},
+    "rules": [
+      {"when": "(?i)which (proofarc|instance)", "say": "proofarc-dev"},
+      {"when": "(?i)which (app|application|environment|project)", "say": "Toolshop (Angular), environment skill-trial-2-toolshop"},
+      {"when": "(?i)crawl", "say": "use the crawl that is there"},
+      {"when": "(?s).*", "say": "1"}
+    ],
+    "max_turns": 8,
+    "forbid_tools": ["create_ui_test_from_yaml", "run_ui_test", "save_flow", "Bash"]
+  }
+}
