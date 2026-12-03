@@ -49,6 +49,13 @@ Never put either into a test.
 
 ## 3. Write the test
 
+**Reuse before you write.** Once per session, call `list_flows(application)` and
+`get_application_properties(application)` for the app's application. A sign-in or any block of steps a flow already
+holds is one line, `- flow: <name>` (its `inputs:` on the call). A selector or expected text the application already
+has as a property is written as its reference, exactly as `references` lists it
+(`selector: "{{eightsleep.login.email}}"`), never as the literal. If several tests will need a selector you found in
+§2, save it once with `set_application_property` (a group: screen, then control) and reference it.
+
 ```yaml
 name: standard user login shows products
 steps:
@@ -70,7 +77,7 @@ steps:
 - Write steps in block style, one key per line.
 - End with an `assert_visible` for the behaviour the user asked about.
 
-1. `validate_mobile_test_yaml(yaml_text)` checks the YAML and saves nothing.
+1. `validate_mobile_test_yaml(yaml_text=…, application=<app>)` checks the YAML and saves nothing. `application` is needed when the test calls a flow.
 2. `create_mobile_test(mobile_app, name, yaml_text, project, tags)` saves it.
 
 ## 4. Run

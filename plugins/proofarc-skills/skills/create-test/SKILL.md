@@ -57,3 +57,7 @@ Note whether the behaviour **needs a login**. If it does, the setup needs a cred
 If ProofArc tools aren't available or answer 401, use `connect` first.
 
 Carry forward what you learned — the URL, the kind, the list of behaviours, whether a login is needed — so the next step doesn't ask again.
+
+Every skill that writes web or mobile steps first reads the application's flows (`list_flows`) and properties
+(`get_application_properties`) and reuses them: a flow is called in one line, a property is referenced, never copied.
+Repeated steps across several tests (a sign-in in every test) → `reusable-flows`.
