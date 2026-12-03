@@ -91,8 +91,17 @@ def run_turn(sc, say, session, args):
         turn.update(seconds=args.turn_timeout, reply=f"(timed out after {args.turn_timeout}s)", is_error=True)
         return turn
     turn["seconds"] = round(time.time() - t0, 1)
-    asked = {}   # tool_use id -> tool name, to read the answers that come back
-    for line in p.stdout.splitlines():
+    read_stream(p.stdout, turn)
+    if not turn["reply"] and p.returncode:
+        turn["reply"] = f"(claude exited {p.returncode}) {p.stderr[-500:]}"
+    return turn
+
+
+def read_stream(stdout, turn):
+    """Fill `turn` from claude's stream-json output (split out so it can be tested on a recorded stream)."""
+    asked = {}     # tool_use id -> tool name, to read the answers that come back
+    pending = {}   # tool_use id -> the property names a set_application_property call would make
+    for line in stdout.splitlines():
         try: e = json.loads(line)
         except ValueError: continue
         if e.get("type") == "system" and e.get("subtype") == "init":
@@ -110,25 +119,40 @@ def run_turn(sc, say, session, args):
                         turn["tools"].append(re.sub(r"^mcp__.+?__", "", c["name"]))
                         asked[c.get("id")] = c["name"]
                         if c["name"].endswith("set_application_property"):
-                            KNOWN_PROPERTIES.update(property_paths(c["input"].get("key"), c["input"].get("value")))
+                            # known only once the platform confirms the save (review of 0.4.1, round 7)
+                            pending[c.get("id")] = property_paths(c["input"].get("key"), c["input"].get("value"))
                         # a drafted test is checked as well as a created one: a scenario that forbids creating can
                         # still prove what the agent was about to save (review of 0.4.1, 2026-12-03)
                         if c["name"].endswith(("create_ui_test_from_yaml", "validate_ui_test_yaml")):
                             turn.setdefault("yamls", []).append(c["input"].get("yaml_text", ""))
         elif e.get("type") == "user":
             for c in (e.get("message") or {}).get("content", []) if isinstance((e.get("message") or {}).get("content"), list) else []:
-                if c.get("type") == "tool_result" and str(asked.get(c.get("tool_use_id"), "")).endswith("get_application_properties"):
-                    body = c.get("content")
-                    text = "".join(x.get("text", "") for x in body if isinstance(x, dict)) if isinstance(body, list) else str(body or "")
+                if c.get("type") != "tool_result":
+                    continue
+                name = str(asked.get(c.get("tool_use_id"), ""))
+                body = c.get("content")
+                text = "".join(x.get("text", "") for x in body if isinstance(x, dict)) if isinstance(body, list) else str(body or "")
+                if name.endswith("get_application_properties") and not c.get("is_error"):
                     KNOWN_PROPERTIES.update(listed_references(text))
+                elif name.endswith("set_application_property") and saved(c, text):
+                    KNOWN_PROPERTIES.update(pending.pop(c.get("tool_use_id"), set()))
         elif e.get("type") == "result":
             turn["reply"] = e.get("result") or ""
             turn["cost"] = round(e.get("total_cost_usd") or 0, 4)
             turn["session"] = e.get("session_id") or turn.get("session")
             turn["is_error"] = e.get("is_error", False)
-    if not turn["reply"] and p.returncode:
-        turn["reply"] = f"(claude exited {p.returncode}) {p.stderr[-500:]}"
-    return turn
+
+
+def saved(result, text):
+    """A set_application_property answer that confirms the save: not an error result, and an answer naming the
+    property (the platform returns the saved row: key, value, references), not an error body."""
+    if result.get("is_error"):
+        return False
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return False
+    return isinstance(data, dict) and "error" not in data and bool(data.get("key"))
 
 #: the application's property names this session has seen: every reference `get_application_properties` returned,
 #: and every member of a property the agent saved. A drafted test may reference only these (review of 0.4.1).
