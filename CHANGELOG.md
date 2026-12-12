@@ -1,5 +1,11 @@
 # Changelog — proofarc-skills
 
+## 0.4.2 — 2026-12-12
+- **Follows the platform's MCP changes of 12 December (#1207, #1208).**
+  - `run-test` and `api-test`: `execute_api_scenario` now waits for the result and returns a summary by default, so the skills no longer poll after it (polling only when it answers `timedOut: true`). `api-test` used the old name `execute_scenario`, which cost a turn on the rename notice.
+  - `crawl-to-tests` `show <page>`: a page's answer leaves out the header, menu and footer (`sharedLeftOut`), and a page not in the crawl answers `nearestPages`.
+  - Needs a platform from 12 December or later; an older one keeps the old answers and the skills poll there, as before.
+
 ## 0.4.1 — 2026-12-02
 - **Reusable flows and application properties.** The platform now keeps an application's shared steps as **flows** (`- flow: signIn`, versioned, up to three deep, with inputs) and its locators and expected text as **properties** (`{{shop.login.submit}}`). No skill knew about either, so agents copied the sign-in into every test and wrote every locator as a literal.
   - `crawl-to-tests` (new Test rule 10) and `mobile-test` read `list_flows` and `get_application_properties` once per session before drafting, call an existing flow in one line instead of copying its steps, write a property's reference instead of its literal, and validate a test that calls a flow with its `application`.
