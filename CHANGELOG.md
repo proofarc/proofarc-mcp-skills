@@ -5,6 +5,9 @@
   - `run-test` and `api-test`: `execute_api_scenario` now waits for the result and returns a summary by default, so the skills no longer poll after it (polling only when it answers `timedOut: true`). `api-test` used the old name `execute_scenario`, which cost a turn on the rename notice.
   - `crawl-to-tests` `show <page>`: a page's answer leaves out the header, menu and footer (`sharedLeftOut`), and a page not in the crawl answers `nearestPages`.
   - Needs a platform from 12 December or later; an older one keeps the old answers and the skills poll there, as before.
+- **From the QA run of 0.4.1 (#1216):**
+  - `crawl-to-tests`: no more `config: timeout: 15000`. It replaced the platform's page-load limit too (60 s), so a page that took 32 s failed the first run, and the AI had to edit and rerun the test. The skill now leaves the wait time to the platform (30 s per wait, 60 s per page load) and sets a step's own `timeout:` only where one step needs longer. Both examples follow it.
+  - `crawl-to-tests` and `run-test`: a UI run asks for `summarize=True`, and a failed run reads only its `failureReason` (`get_execution_status(..., field="failureReason")`) instead of the whole run (about 10,000 characters).
 
 ## 0.4.1 — 2026-12-02
 - **Reusable flows and application properties.** The platform now keeps an application's shared steps as **flows** (`- flow: signIn`, versioned, up to three deep, with inputs) and its locators and expected text as **properties** (`{{shop.login.submit}}`). No skill knew about either, so agents copied the sign-in into every test and wrote every locator as a literal.

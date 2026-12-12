@@ -22,8 +22,6 @@ Then the test holds only references, exactly as `get_application_properties` lis
 ```yaml
 name: "Search pliers, open Combination Pliers, add to cart"
 appTag: "toolshop-web-trial"
-config:
-  timeout: 15000
 steps:
 - action: NAVIGATE_TO
   url: "{{baseUrl}}/"
@@ -75,7 +73,7 @@ The cart link `a[href="/checkout"]` isn't in the crawl: it only appears **after*
 
 **Parameters each action really takes** (the validator refuses the wrong ones):
 - `NAVIGATE_TO` takes `url:`.
-- **Wait time: set it once.** `config:` → `timeout: 15000` (**milliseconds** — write milliseconds always) at the top of the test applies to every wait and navigation. Put `timeout:` on a single step only to override it there. A top-level `timeout:` or `defaultTimeout:` outside `config:` is ignored (the wait falls back to 30 s), and so is a wait time given as `value:`. Servers from v4.8.20 read a number of 600 or less as seconds and a bigger one as milliseconds, on a step and in `config:` alike; always write milliseconds.
+- **Wait time: leave it to the platform.** With no `config: timeout:`, each wait gets 30 s and each page load 60 s. A `config: timeout:` replaces both, page loads included, so `timeout: 15000` stops a slow page at 15 s: don't set one. Put `timeout:` (milliseconds) on a single step only when that step needs longer. A top-level `timeout:` or `defaultTimeout:` outside `config:` is ignored (the wait falls back to 30 s), and so is a wait time given as `value:`. Servers from v4.8.20 read a number of 600 or less as seconds and a bigger one as milliseconds, on a step and in `config:` alike; always write milliseconds.
 - `VALIDATE_TITLE`, `VALIDATE_TEXT` and `WAIT_FOR_TEXT` take `expectedText:`. `value:` is only for typing (`SEND_KEYS`).
 - **Dropdowns (`<select>`) use `SELECT_BY_TEXT`.** Set `value:` to the option's visible text **copied character for character from the crawl**. Toolshop's option is `"Price (Low - High)"` with a plain hyphen; a dash (`–`) or extra spaces won't match, and the step times out.
   - `SEND_KEYS` fails on a select.
@@ -91,8 +89,6 @@ Example (the property `toolshop.handTools` holds `{"sortBox":"[aria-label=\"Sort
 ```yaml
 name: "Hand Tools page opens with the right title"
 appTag: "toolshop-web-trial"
-config:
-  timeout: 15000
 steps:
 - action: NAVIGATE_TO
   url: "{{baseUrl}}/category/hand-tools"
@@ -107,7 +103,7 @@ steps:
 **Steps:**
 - Navigate, wait, act, wait, then assert the **outcome**, not just a click.
 - `CLEAR` before `SEND_KEYS`.
-- Wait time once in `config: timeout:`; a step's own `timeout:` only to override it.
+- No `config: timeout:` (it caps page loads too); a step's own `timeout:` only where that step needs longer.
 - **A tip or banner on every page** (e.g. a "Got it" pop-up, which shows up on every screenshot): dismiss it once, right after login (`WAIT_FOR_VISIBLE`, `CLICK`, `WAIT_FOR_INVISIBLE`), but only if dismissing it changes nothing on the account (it only sets a cookie or local-storage flag and sends no request; if unsure, ask the user). Each run starts a fresh browser, so the pop-up shows on every run (to confirm per app: if it only sometimes appears, the `WAIT_FOR_VISIBLE` on it would fail the test).
 - `TAKE_SCREENSHOT` early.
 - `WAIT_FOR_URL` isn't valid; use `VALIDATE_URL`.
