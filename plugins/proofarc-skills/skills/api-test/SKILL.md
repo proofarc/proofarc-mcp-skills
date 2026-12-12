@@ -71,7 +71,7 @@ For many endpoints at once, `create_scenario_from_swagger(project, environment, 
 ## 4. Run
 
 Hand the scenario ids to `run-test`. In short:
-- `execute_api_scenario(scenario, environment)`. It waits for the result (up to 60 seconds) and returns a summary; `timedOut: true` means the run is still going, not failed; an older platform answers with only the `executionId`, and `run-test` says how to poll.
+- `execute_api_scenario(scenario)`, with `environment` only when the user named one (the answer names the environment and login used). It waits for the result (up to 60 seconds) and returns a summary; `timedOut: true` means the run is still going, not failed; an older platform answers with only the `executionId`, and `run-test` says how to poll.
 - The execution's `credentialTag` shows which login was used.
 - A 400 `CREDENTIAL_AMBIGUOUS` or `CREDENTIAL_TAG_NOT_FOUND` means the run was refused before it started. Fix the login setup; it's not a test result.
 

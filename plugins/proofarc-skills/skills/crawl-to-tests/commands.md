@@ -5,7 +5,7 @@ All of these read the target's stored crawl with `get_crawl_digest(target, …)`
 | the user types | call | show |
 |---|---|---|
 | `find <text>` | `page="*<text>*", level="index"`, then `text="<text>"` | screens whose address contains it, then elements whose label contains it, each with its page |
-| `show <page>` | `page="<path or *part*>"`, then `type="form"`, `type="input"`, `type="button"` | that page's fields and buttons, marking which have stable ids. The header, menu and footer are left out (`sharedLeftOut`); search one with `text=`. A page that isn't in the crawl answers `nearestPages`: offer those |
+| `show <page>` | `page="<path or *part*>"`, then `type="form"`, `type="input"`, `type="button"` | that page's fields and buttons, marking which have stable ids. Tell the user the header, menu and footer were left out (`sharedLeftOut`, with the count) and that you can search one by its text (`text=`). A page that isn't in the crawl answers `nearestPages`: offer those |
 | `stable <page>` | `page=…, stable_only=true` | only controls with an id a developer chose |
 | `explain` | the SKILL.md step 4 results you already have | page groups with counts, forms by page, testability examples |
 | `scenario <in your words>` | `get_crawl_digest` per step (`page=`, `text=`, `type=`) | the user's journey mapped onto the crawl, step by step (*Scenarios in the user's own words*, below) |

@@ -72,7 +72,7 @@ Then say in one line: *"Working on **app** (`host`), project **X**, environment 
 ## 3. The crawl
 
 - The target's `crawl` in the context says whether one exists and how big it is; `null` means never crawled. `unavailable` means it could not be looked up: read `get_crawl_digest` before crawling again. To read it: `get_crawl_digest(target, level="index")`, under a second.
-- **No crawl yet:** say so and offer *1. Crawl now (1–2 minutes) (recommended) 2. Describe what to test first*. Load `crawl_by_target` and crawl with `crawl_by_target(target, mode="digest", max_depth=2, max_urls=40)`.
+- **No crawl yet:** say so and offer *1. Crawl now (1–2 minutes) (recommended) 2. Describe what to test first*. Load `crawl_by_target` and crawl with `crawl_by_target(target, mode="digest", max_depth=2, max_urls=40)`. Never pass `sign_in=false`: a crawl signed out on purpose is not kept for writing tests, and you would crawl twice.
 - Once a crawl exists, load and call `advise_ui(target)` for the testability score.
 
 ## 4. Summary and suggestions (one screen)
@@ -92,7 +92,7 @@ The user may also type `find <text>`, `show <page>`, `scenario <words>`, `where`
 2. Draft the YAML, check it against the **Test rules**, and run `validate_ui_test_yaml` (with `application` when it calls a flow). Show the plan **in plain words** and **stop. Don't create anything until the user answers**: *open home → type `saw` in Search → press Search → check the **Circular Saw** card appears. **Fails if search did nothing:** the crawl shows Circular Saw only on Power Tools, not on the home page. 1. Create it 2. Change something*. Every plan has that **Fails if … did nothing** line, saying the starting page does **not** show the checked thing. If that line would say the thing is already there, the check is wrong: change it before showing the plan (rule 7). **Never show a plan that breaks a Test rule**, not even as one option with a better one beside it: fix it first, then show only the fixed plan. Choosing a test from the list isn't approval of its plan.
 3. **A test with that name already exists?** Say so and ask: *1. Run the existing test 2. Create it as "<name> (2)"*. Don't silently reuse it.
 4. After the user answers **1**: `create_ui_test_from_yaml(project, yaml_text, name, target="<target id>", tags="from-crawl", driver="PLAYWRIGHT")` (the selectors here, such as `:has-text()`, work on Playwright only), then `run_ui_test(test, environment, target="<target id>", drivers=["PLAYWRIGHT"], wait=True, summarize=True)`. Read its `verdict`; on a failure read only the reason: `get_execution_status(execution_id=<jobId>, kind="ui_job", field="failureReason")`, never the whole run.
-5. **Prove it can fail:** change the final expected value with `update_ui_test_from_yaml`, run it (it must fail), restore it, and run again (it must pass).
+5. **Prove it can fail:** change the final expected value with `update_ui_test_from_yaml`, run it (it must fail), restore it, and run again (it must pass). Change the test, never a saved property: other tests read the same property and would fail while it is wrong.
 6. The deliberately broken run shows in the run list as a failure. Name it so nobody mistakes it for a real one: *"run 875 failed on purpose (expected 'Circular Saw X')"*.
 7. Report in one line that says **both** results: *✓ Search finds Circular Saw: passed, and fails when the expected name is wrong.* A report that only says "passed" is incomplete.
 
