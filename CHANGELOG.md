@@ -4,9 +4,11 @@
 - `crawl-to-tests` `show <page>`: one read of the page instead of three (form, then input, then button). Each answer
   repeats the crawl's header, so on Toolshop's Hand Tools page one read is 3,456 characters against 5,829 for the three,
   and Haiku made three calls in the #1235 run. `type=` is added only when the user asks for one kind of control.
-  A control on every page (the header's search form) is left out of the one read and only counted (`sharedLeftOut`);
-  a typed read used to show it when the page had nothing else of that kind (`sharedKept`). The user can still ask for
-  it by its text.
+  A control on every page (the header's search form) is left out of the one read and only counted (`sharedLeftOut`)
+  when the page has controls of its own; when such controls are all the page has, they are kept and marked
+  (`sharedKept`). A typed read used to keep them whenever the page had nothing else of that kind; the user can still
+  ask for one by its text. The one read asks for up to 500 controls (the default is 50, where the three typed reads
+  had 50 each); a page with more says `truncated`, and the skill offers one kind at a time.
 
 ## 0.4.2 — 2026-12-12
 - **Follows the platform's MCP changes of 12 December (#1207, #1208).**
