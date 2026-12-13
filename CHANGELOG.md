@@ -1,5 +1,10 @@
 # Changelog — proofarc-skills
 
+## 0.4.3 — 2026-12-13
+- `crawl-to-tests` `show <page>`: one read of the page instead of three (form, then input, then button). Each answer
+  repeats the crawl's header, so on Toolshop's Hand Tools page one read is 3,456 characters against 5,829 for the three,
+  and Haiku made three calls in the #1235 run. `type=` is added only when the user asks for one kind of control.
+
 ## 0.4.2 — 2026-12-12
 - **Follows the platform's MCP changes of 12 December (#1207, #1208).**
   - `run-test` and `api-test`: `execute_api_scenario` now waits for the result and returns a summary by default, so the skills no longer poll after it (polling only when it answers `timedOut: true`). `api-test` used the old name `execute_scenario`, which cost a turn on the rename notice.
