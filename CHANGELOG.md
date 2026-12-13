@@ -10,6 +10,21 @@
   - `crawl-to-tests` and `run-test`: a UI run asks for `summarize=True`, and a failed run reads only its `failureReason` (`get_execution_status(..., field="failureReason")`) instead of the whole run (about 10,000 characters).
   - `run-test` and `api-test`: an API run leaves out `environment` unless the user named one. The scenario runs in its own, and the answer (platform from 12 Dec) names the environment and login used; on the default model a new session read the scenario and the whole project context (6,376 characters) first, only to find the environment.
   - `crawl-to-tests`: never crawl with `sign_in=false` (Haiku did, the crawl was not kept, and it crawled again: 8 minutes); prove a test can fail by changing the test, never a saved property (Haiku broke a property every test reads); `show <page>` tells the user about the left-out header and menu (Haiku did not).
+- **Haiku now uses `api-test` on a direct API request (skills#5).** Asked "create an API test for GET …/products",
+  Haiku loaded no skill, tried `curl`, guessed an application name and needed a second run; Opus loaded `api-test`.
+  - `api-test`'s description lists the direct phrasings (as `crawl-to-tests` does), and a new step 0 picks the server
+    and calls `get_working_context` with the address, handing to `project-setup` only for what is missing. `create-test`
+    sends an API address or endpoint straight to `api-test` (it used to send any URL to `crawl-to-tests`).
+  - `api-test` named three tools that no longer exist: `validate_scenario_yaml` and `create_scenario_from_yaml`
+    (renamed `…_api_…` in October) and `create_scenario_from_swagger` (removed in December); each call answered
+    "renamed" or "removed" and did nothing. It also shows the body-check form (`assert:` with `path` and `exists`,
+    `equals`, …): Haiku guessed `jsonPath`/`notEmpty` and needed two more validations.
+  - A target with no application yet: read its spec with `parse_swagger(url=<specUrl>)` (#1221).
+  - **New check, `tools/check_tool_names.py`:** every tool a skill names must be in the server's tool list (made from
+    the MCP server's own registry; the command is in the file). It found the three names above.
+  - Rerun of the issue's Haiku request on dev with this plugin: `api-test` loaded first, no `curl`, the existing
+    Toolshop API application reused, passed on the first run (21 turns, $0.013). Before: no skill, a `curl` attempt, a
+    refused application name, a failed first run.
 
 ## 0.4.1 — 2026-12-02
 - **Reusable flows and application properties.** The platform now keeps an application's shared steps as **flows** (`- flow: signIn`, versioned, up to three deep, with inputs) and its locators and expected text as **properties** (`{{shop.login.submit}}`). No skill knew about either, so agents copied the sign-in into every test and wrote every locator as a literal.

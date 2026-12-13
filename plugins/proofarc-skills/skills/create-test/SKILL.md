@@ -1,6 +1,6 @@
 ---
 name: create-test
-description: Start here when the user wants (with a ProofArc MCP server connected, even if ProofArc isn't mentioned) to create a test but hasn't said what kind — "I want to create a test", "test my app", "add a test", "help me test this" — work out the kind (web UI, API, mobile, performance, security) and what it should prove, then hand off. A website or URL goes straight to crawl-to-tests.
+description: Start here when the user wants (with a ProofArc MCP server connected, even if ProofArc isn't mentioned) to create a test but hasn't said what kind — "I want to create a test", "test my app", "add a test", "help me test this" — work out the kind (web UI, API, mobile, performance, security) and what it should prove, then hand off. A website goes straight to crawl-to-tests; an API endpoint or an API address (a method and a path, "/api/…", an OpenAPI file) goes straight to api-test.
 ---
 
 # Create a test — find the intent first
@@ -20,6 +20,7 @@ Infer it from what the user said. Ask only when it's genuinely unclear.
 | "vulnerabilities", "security scan", "is it safe" | **Security** |
 
 A URL or website ("test https://shop.example.com") → hand off to `crawl-to-tests` now. Don't ask what to prove; it suggests tests from the crawl.
+An API address or endpoint ("GET https://api.example.com/products", "POST /api/users", a Swagger file) → hand off to `api-test` now; it finds the project and the spec itself.
 
 If it's still unclear, ask one question:
 

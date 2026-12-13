@@ -1,15 +1,32 @@
 ---
 name: api-test
-description: Write ProofArc API tests (scenarios) for endpoints the user chose — find the spec, read only the operations needed, write one validated scenario per behaviour, with logins by tag. Use after create-test and project-setup when the test is about an API, an endpoint, status codes or a Swagger/OpenAPI file.
+description: Use whenever the user asks to create, write or build an API test — "create an API test for GET https://…/products", "test this endpoint", "check POST /api/users returns 201", "API tests from our Swagger", "test the status codes" — even when ProofArc isn't mentioned. The test is built and run on the connected ProofArc platform (its mcp__…proofarc… tools), not as code or curl. Finds the spec, reads only the operations needed, writes one validated scenario per behaviour with logins by tag, then runs it.
 ---
 
 # API test: spec → scenario → validate → create
 
 One scenario proves one behaviour. A scenario is a list of HTTP steps run in order, and each step checks its status code.
 
+**Everything goes through the ProofArc tools, called by you.** Never `curl`, Bash or a sub-agent to reach the API or
+its docs: ProofArc reads the spec and sends the requests.
+
+## 0. Where the test goes (when the user came here directly)
+
+1. **Which ProofArc:** the tools named `mcp__<server>__…` where `<server>` contains `proofarc`. One: use it. Several:
+   ask which, unless the user named the app and only one server has it.
+2. **`get_working_context`** with what the user named: the API's address (`url=`), the application or the project.
+   One call returns the project, its environments (with `logins` and `defaultLogin`), their targets (`baseUrl`,
+   `appTag`) and the project's applications. Use those ids and names for every later call; don't list the whole
+   instance (`list_projects` on a large one is long and tells you less).
+3. **Something missing** (no project, no `REST_SERVICE` target for that address, `NOT_FOUND`): follow `project-setup`
+   to create only what is missing, reusing an application that already has that address, then come back here.
+   **`CHOOSE_PROJECT`** or several matching targets: ask, never pick.
+
 ## 1. Find the spec
 
 - `detect_api_spec(base_url=<the API's address>)` finds the OpenAPI document. It tries `/v3/api-docs`, `/openapi.json`, `/swagger/v1/swagger.json`, `/api-json` and `/v2/api-docs`. If the address can't be reached, it fails within a second with a clear error. Run it before writing anything.
+- The target has no application yet? `get_api_digest` can't answer (a digest is kept per application). Read the spec
+  by its address instead: `parse_swagger(url=<specUrl from detect_api_spec>, path_globs=["/products*"])`.
 - Read only what you need. `get_api_digest(app, environment, level="index")` gives one line per operation. Then filter:
   - `path="/api/users/*"` and `method="POST"` give the full details of matching operations
   - `field="email"` finds operations using that field
@@ -38,6 +55,9 @@ steps:
     method: GET
     path: /api/users/{{_id}}
     expect: [200]
+    assert:                   # checks on the response body
+      - path: "$.username"
+        equals: "qa_{{suffix}}"
   - name: delete
     method: DELETE
     path: /api/users/{{_id}}
@@ -45,6 +65,9 @@ steps:
 ```
 
 - `path` starts with `/`; `{{baseUrl}}` has no trailing slash.
+- **Body checks** (`assert:`): each item has `path` (a JSONPath) and one of `exists: true`, `equals`, `contains`,
+  `greaterThan`, `lessThan`. There is no length or "not empty" check: for a non-empty list, check that its first item
+  exists (`path: "$.data[0].id"`, `exists: true`).
 - Logins:
   - Name the login once with `credentialTag:`.
   - Never write a username, password or token into a step.
@@ -62,11 +85,12 @@ steps:
 
 ## 3. Validate, then create
 
-1. `validate_scenario_yaml(yaml_text, environment)` checks the YAML and saves nothing. Pass `environment` so `{{envVariable}}` references count as known. Fix and repeat until it returns `valid: true`.
-2. `create_scenario_from_yaml(yaml_text, project, environment, tags)` saves it.
+1. `validate_api_scenario_yaml(yaml_text, environment)` checks the YAML and saves nothing. Pass `environment` so `{{envVariable}}` references count as known. Fix and repeat until it returns `valid: true`.
+2. `create_api_scenario_from_yaml(yaml_text, project, environment, tags)` saves it.
 3. To change it later, use `update_api_scenario_from_yaml(scenario, yaml_text)`. It keeps the saved login, target and project.
 
-For many endpoints at once, `create_scenario_from_swagger(project, environment, url, path_globs=["/api/users/**"], credential_tag=<tag>)` generates one scenario per endpoint. Always pass `credential_tag`.
+Many endpoints: write one scenario per behaviour the same way. There is no generator: the old one made scenarios that
+could not run.
 
 ## 4. Run
 
