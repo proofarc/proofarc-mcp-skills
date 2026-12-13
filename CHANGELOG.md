@@ -3,7 +3,7 @@
 ## 0.4.2 — 2026-12-12
 - **Follows the platform's MCP changes of 12 December (#1207, #1208).**
   - `run-test` and `api-test`: `execute_api_scenario` now waits for the result and returns a summary by default, so the skills no longer poll after it (polling only when it answers `timedOut: true`). `api-test` used the old name `execute_scenario`, which cost a turn on the rename notice.
-  - `crawl-to-tests` `show <page>`: a page's answer leaves out the header, menu and footer (`sharedLeftOut`), and a page not in the crawl answers `nearestPages`.
+  - `crawl-to-tests` `show <page>`: a page's answer leaves out the header, menu and footer when the page has controls of its own (`sharedLeftOut`; the skill mentions it only then, and `sharedKept` means the shared controls are all the page has), and a page not in the crawl answers `nearestPages`.
   - Needs a platform from 12 December or later; an older one keeps the old answers and the skills poll there, as before.
 - **From the QA run of 0.4.1 (#1216):**
   - `crawl-to-tests`: no more `config: timeout: 15000`. It replaced the platform's page-load limit too (60 s), so a page that took 32 s failed the first run, and the AI had to edit and rerun the test. The skill now leaves the wait time to the platform (30 s per wait, 60 s per page load) and sets a step's own `timeout:` only where one step needs longer. Both examples follow it.
